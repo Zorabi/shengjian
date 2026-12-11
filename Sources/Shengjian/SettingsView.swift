@@ -25,7 +25,7 @@ private struct GeneralSettings: View {
                 Toggle("关闭主窗口后继续播放", isOn: $preferences.continueOnClose).softFocus()
             }
             Section("关于声间") {
-                LabeledContent("版本", value: "0.1.7")
+                LabeledContent("版本", value: "0.1.8")
                 LabeledContent("支持系统", value: "macOS 14 及以上")
                 Text("Copyright (c) 2026 dongx\nGNU Affero General Public License v3.0").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }

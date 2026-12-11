@@ -68,7 +68,7 @@ final class Preferences: ObservableObject {
     var colorScheme: ColorScheme? { theme == "浅色" ? .light : theme == "深色" ? .dark : nil }
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["theme": "跟随系统", "transition": "gapless", "fadeSeconds": 4.0, "lyricOffset": 0.0, "lyricSize": 22.0, "volume": 0.75, "restoreQueue": true, "continueOnClose": true, "manualFade": false, "shuffle": false, "repeat": "off"])
+        defaults.register(defaults: ["theme": "跟随系统", "transition": "gapless", "fadeSeconds": 4.0, "lyricOffset": 0.0, "lyricSize": 20.0, "volume": 0.75, "restoreQueue": true, "continueOnClose": true, "manualFade": false, "shuffle": false, "repeat": "off"])
         theme = defaults.string(forKey: "theme")!; transition = defaults.string(forKey: "transition")!
         fadeSeconds = defaults.double(forKey: "fadeSeconds"); lyricOffset = defaults.double(forKey: "lyricOffset")
         lyricSize = defaults.double(forKey: "lyricSize"); volume = defaults.double(forKey: "volume")
