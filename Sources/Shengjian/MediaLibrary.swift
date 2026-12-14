@@ -38,7 +38,7 @@ actor LibraryScanner {
                     let resource = try url.resourceValues(forKeys: Set(keys))
                     guard resource.isRegularFile == true else { continue }
                     let modified = resource.contentModificationDate ?? .distantPast
-                    if var cached = old[url.path], cached.modified == modified, cached.metadataRevision == 1 {
+                    if var cached = old[url.path], cached.modified == modified, cached.metadataRevision == 2 {
                         cached.available = true; found[cached.id] = cached
                     } else {
                         let asset = AVURLAsset(url: url)
@@ -47,21 +47,24 @@ actor LibraryScanner {
                         let metadata = (try? await asset.load(.commonMetadata)) ?? []
                         var title = url.deletingPathExtension().lastPathComponent
                         var artist = "未知歌手"
+                        var artistCredits: [String] = []
                         var album = "未知专辑"
                         for item in metadata {
                             guard let value = try? await item.load(.stringValue), !value.isEmpty else { continue }
                             switch item.commonKey {
                             case .commonKeyTitle: title = value
-                            case .commonKeyArtist: artist = value
+                            case .commonKeyArtist: artistCredits.append(value)
                             case .commonKeyAlbumName: album = value
                             default: break
                             }
                         }
                         let fallback = FLACMetadata.read(url)
+                        if !artistCredits.isEmpty { artist = artistCredits.joined(separator: "、") }
                         if let value = fallback.fields["TITLE"], !value.isEmpty { title = value }
                         if let value = fallback.fields["ARTIST"], !value.isEmpty { artist = value }
+                        if !fallback.artists.isEmpty { artistCredits = fallback.artists }
                         if let value = fallback.fields["ALBUM"], !value.isEmpty { album = value }
-                        found[url.path] = Track(url: url, title: title, artist: artist, album: album, duration: duration, modified: modified, added: old[url.path]?.added ?? Date())
+                        found[url.path] = Track(url: url, title: title, artist: artist, album: album, duration: duration, modified: modified, added: old[url.path]?.added ?? Date(), artistCredits: artistCredits.isEmpty ? nil : artistCredits)
                     }
                     if found.count % 25 == 0 { progress(found.count) }
                 } catch {

@@ -8,6 +8,7 @@ import Foundation
 struct FLACMetadata {
     var fields: [String: String] = [:]
     var picture: Data?
+    var artists: [String] = []
     static func read(_ url: URL, includePicture: Bool = false) -> FLACMetadata {
         guard url.pathExtension.lowercased() == "flac", let file = try? FileHandle(forReadingFrom: url) else { return FLACMetadata() }
         defer { try? file.close() }
@@ -23,7 +24,11 @@ struct FLACMetadata {
             let type = header[0] & 0x7f
             if type == 4 || (type == 6 && includePicture) {
                 guard let data = try? file.read(upToCount: length), data.count == length else { break }
-                if type == 4 { result.fields = comments(data) }
+                if type == 4 {
+                    let values = commentValues(data)
+                    result.fields = values.mapValues { $0.joined(separator: "、") }
+                    result.artists = values["ARTIST"] ?? []
+                }
                 else if result.picture == nil { result.picture = pictureData(data) }
             } else {
                 guard let offset = try? file.offset() else { break }
@@ -34,16 +39,19 @@ struct FLACMetadata {
         return result
     }
     static func comments(_ data: Data) -> [String: String] {
+        commentValues(data).mapValues { $0.joined(separator: "、") }
+    }
+    static func commentValues(_ data: Data) -> [String: [String]] {
         var reader = ByteReader(data: data)
         guard let vendorLength = reader.integer(littleEndian: true), reader.take(vendorLength) != nil,
               let count = reader.integer(littleEndian: true), count <= 10000 else { return [:] }
-        var result: [String: String] = [:]
+        var result: [String: [String]] = [:]
         for _ in 0..<count {
             guard let length = reader.integer(littleEndian: true), let bytes = reader.take(length),
                   let text = String(data: bytes, encoding: .utf8), let equal = text.firstIndex(of: "=") else { break }
             let key = String(text[..<equal]).uppercased()
             let value = String(text[text.index(after: equal)...])
-            if let existing = result[key] { result[key] = existing + "、" + value } else { result[key] = value }
+            result[key, default: []].append(value)
         }
         return result
     }

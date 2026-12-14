@@ -9,6 +9,15 @@ import MediaPlayer
 final class AppModel: ObservableObject {
     @Published var library = LibraryState() { didSet { libraryRevision &+= 1 } }
     private var libraryRevision = 0
+    private var artistCollectionsRevision = -1
+    private var cachedArtistCollections: [ArtistCollection] = []
+    var artistCollections: [ArtistCollection] {
+        if artistCollectionsRevision != libraryRevision {
+            cachedArtistCollections = ArtistNames.collections(for: library.tracks)
+            artistCollectionsRevision = libraryRevision
+        }
+        return cachedArtistCollections
+    }
     private var visibleCacheKey: ViewFilter?
     private var visibleCache: [Track] = []
     private struct ViewFilter: Equatable { var revision: Int; var destination: String; var query: String; var sort: String; var ascending: Bool; var group: String?; var groupKey: String? }
@@ -103,7 +112,9 @@ final class AppModel: ObservableObject {
         } else if let group {
             switch destination {
             case "albums": tracks = tracks.filter { $0.albumKey == groupKey }
-            case "artists": tracks = tracks.filter { $0.artist == group }
+            case "artists":
+                let key = groupKey ?? ArtistNames.key(group)
+                tracks = tracks.filter { $0.artists.contains { ArtistNames.key($0) == key } }
             case "folders": tracks = tracks.filter { $0.url.isInside(URL(fileURLWithPath: groupKey ?? group)) }
             default: break
             }

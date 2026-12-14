@@ -216,7 +216,10 @@ struct MainView: View {
     private struct Collection { var key: String; var title: String; var count: Int; var track: Track? }
     private var collections: [Collection] {
         if model.destination == "folders" { return model.library.folders.map { folder in Collection(key: folder.id, title: folder.url.lastPathComponent, count: model.library.tracks.filter { $0.url.isInside(folder.url) }.count) } }
-        let groups = Dictionary(grouping: model.library.tracks) { model.destination == "albums" ? $0.albumKey : $0.artist }
+        if model.destination == "artists" {
+            return model.artistCollections.map { Collection(key: $0.key, title: $0.name, count: $0.tracks.count, track: $0.tracks.first) }
+        }
+        let groups = Dictionary(grouping: model.library.tracks) { $0.albumKey }
         return groups.map { key, items in Collection(key: key, title: model.destination == "albums" ? items.first!.album : key, count: items.count, track: items.first) }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
     private var statusBar: some View {
