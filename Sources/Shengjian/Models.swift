@@ -31,6 +31,15 @@ struct MusicFolder: Codable, Identifiable, Hashable {
     var available = true
 }
 
+struct LibraryCollection {
+    let key: String
+    let title: String
+    let tracks: [Track]
+    let searchText: String
+    var count: Int { tracks.count }
+    var track: Track? { tracks.first }
+}
+
 struct Playlist: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String

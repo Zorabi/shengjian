@@ -93,6 +93,47 @@ final class AppModel: ObservableObject {
     private func rebuildLookup() { lookup = Dictionary(library.tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
     var queueTracks: [Track] { let map = trackMap; return library.queue.compactMap { map[$0] } }
     var selectedPlaylist: Playlist? { library.playlists.first { $0.id.uuidString == destination } }
+    var isCollectionPage: Bool { ["artists", "albums", "folders"].contains(destination) && group == nil }
+    var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var searchPlaceholder: String {
+        if selectedPlaylist != nil { return "搜索此播放列表" }
+        switch destination {
+        case "artists": return group == nil ? "搜索歌手" : "搜索这位歌手的歌曲"
+        case "albums": return group == nil ? "搜索专辑或歌手" : "搜索此专辑中的歌曲"
+        case "folders": return group == nil ? "搜索文件夹" : "搜索此文件夹中的歌曲"
+        case "favorites": return "搜索收藏歌曲"
+        default: return "搜索歌曲、歌手或专辑"
+        }
+    }
+    var collectionResultDescription: String {
+        let noun = destination == "artists" ? "位歌手" : destination == "albums" ? "张专辑" : "个文件夹"
+        return (searchTerm.isEmpty ? "" : "找到 ") + "\(collectionItems.count) \(noun)"
+    }
+    private var collectionRevision = -1
+    private var collectionDestination = ""
+    private var cachedCollections: [LibraryCollection] = []
+    var collectionItems: [LibraryCollection] {
+        if collectionRevision != libraryRevision || collectionDestination != destination {
+            switch destination {
+            case "artists":
+                cachedCollections = artistCollections.map { LibraryCollection(key: $0.key, title: $0.name, tracks: $0.tracks, searchText: $0.name) }
+            case "albums":
+                cachedCollections = Dictionary(grouping: library.tracks, by: \.albumKey).map { key, tracks in
+                    let title = tracks.first?.album ?? "未知专辑"
+                    return LibraryCollection(key: key, title: title, tracks: tracks, searchText: title + " " + Set(tracks.map(\.artist)).sorted().joined(separator: " "))
+                }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            case "folders":
+                cachedCollections = library.folders.map { folder in
+                    LibraryCollection(key: folder.id, title: folder.url.lastPathComponent, tracks: library.tracks.filter { $0.url.isInside(folder.url) }, searchText: folder.url.lastPathComponent)
+                }
+            default: cachedCollections = []
+            }
+            collectionRevision = libraryRevision; collectionDestination = destination
+        }
+        return searchTerm.isEmpty ? cachedCollections : cachedCollections.filter { $0.searchText.localizedStandardContains(searchTerm) }
+    }
+    func openCollection(key: String, title: String) { query = ""; groupKey = key; group = title }
+    func leaveCollection() { query = ""; groupKey = nil; group = nil }
     var title: String {
         if let group { return group }
         return selectedPlaylist?.name ?? ["songs": "全部音乐", "albums": "专辑", "artists": "歌手", "folders": "文件夹", "favorites": "我的收藏" ][destination] ?? "全部音乐"
@@ -119,8 +160,13 @@ final class AppModel: ObservableObject {
             default: break
             }
         }
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.isEmpty { tracks = tracks.filter { $0.searchText.localizedStandardContains(text) } }
+        let text = searchTerm
+        if !text.isEmpty {
+            if isCollectionPage {
+                let ids = Set(collectionItems.flatMap { $0.tracks.map(\.id) })
+                tracks = tracks.filter { ids.contains($0.id) }
+            } else { tracks = tracks.filter { $0.searchText.localizedStandardContains(text) } }
+        }
         if selectedPlaylist != nil && sort == "列表顺序" { return tracks }
         let ordering = sort
         let ascending = sortAscending

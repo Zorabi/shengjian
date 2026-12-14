@@ -10,7 +10,7 @@ struct MainView: View {
     @FocusState private var searchFocused: Bool
     @Environment(\.openSettings) private var openSettings
     private var tracks: [Track] { model.visibleTracks }
-    private var grouped: Bool { ["albums", "artists", "folders"].contains(model.destination) && model.group == nil && model.query.isEmpty }
+    private var grouped: Bool { model.isCollectionPage }
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -49,6 +49,7 @@ struct MainView: View {
         .alert("声间", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) { Button("知道了", role: .cancel) { model.error = nil } } message: { Text(model.error ?? "") }
         .sheet(isPresented: $model.playlistPrompt) { playlistSheet }
         .onChange(of: model.destination) { _, _ in selection = [] }
+        .onChange(of: model.groupKey) { _, _ in selection = [] }
     }
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -107,12 +108,12 @@ struct MainView: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
                 if model.group != nil {
-                    SymbolButton(symbol: "chevron.left", title: "返回") { model.group = nil; model.groupKey = nil }
+                    SymbolButton(symbol: "chevron.left", title: "返回") { model.leaveCollection() }
                 }
                 Spacer()
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("搜索歌曲、歌手或专辑", text: $model.query).textFieldStyle(.plain).focused($searchFocused).focusEffectDisabled().accessibilityLabel("搜索音乐")
+                    TextField(model.searchPlaceholder, text: $model.query).textFieldStyle(.plain).focused($searchFocused).focusEffectDisabled().accessibilityLabel(model.searchPlaceholder)
                         .onExitCommand { searchFocused = false }
                     if !model.query.isEmpty { Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("清除搜索") }
                 }.padding(.horizontal, 12).padding(.vertical, 9).frame(width: 250)
@@ -120,9 +121,9 @@ struct MainView: View {
             }
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
-                    SectionCaption(text: model.query.isEmpty ? "YOUR LOCAL COLLECTION" : "SEARCH RESULTS")
-                    Text(model.query.isEmpty ? model.title : "搜索结果").font(.system(size: 30, weight: .semibold, design: .rounded)).lineLimit(1)
-                    Text((model.query.isEmpty ? "\(tracks.count) 首音乐" : "找到 \(tracks.count) 首音乐") + " · " + model.sortDescription)
+                    SectionCaption(text: model.searchTerm.isEmpty ? "YOUR LOCAL COLLECTION" : "SEARCH RESULTS")
+                    Text(model.title).font(.system(size: 30, weight: .semibold, design: .rounded)).lineLimit(1)
+                    Text(grouped ? model.collectionResultDescription : ((model.searchTerm.isEmpty ? "\(tracks.count) 首音乐" : "找到 \(tracks.count) 首音乐") + " · " + model.sortDescription))
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -194,33 +195,33 @@ struct MainView: View {
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+    @ViewBuilder
     private var collectionGrid: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 22)], alignment: .leading, spacing: 24) {
-                ForEach(collections, id: \.key) { item in
-                    Button {
-                        model.group = item.title; model.groupKey = item.key
-                    } label: {
-                        VStack(alignment: .leading, spacing: 10) {
-                            if model.destination == "folders" {
-                                RoundedRectangle(cornerRadius: 12).fill(Color.accent.opacity(0.08)).frame(height: 140).overlay { Image(systemName: "folder").font(.system(size: 44, weight: .ultraLight)).foregroundStyle(Color.accent) }
-                            } else { CoverView(track: item.track, size: 145).frame(maxWidth: .infinity) }
-                            Text(item.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                            Text("\(item.count) 首音乐").font(.system(size: 11)).foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                    }.buttonStyle(QuietButtonStyle())
-                }
-            }.padding(.horizontal, 28).padding(.vertical, 12)
+        if model.collectionItems.isEmpty && !model.searchTerm.isEmpty {
+            VStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").font(.system(size: 26, weight: .light)).foregroundStyle(.secondary)
+                Text("未找到匹配的\(model.title)").font(.system(size: 14, weight: .medium))
+                Text("试试其他关键词，或清除搜索").font(.system(size: 12)).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 22)], alignment: .leading, spacing: 24) {
+                    ForEach(model.collectionItems, id: \.key) { item in
+                        Button {
+                            model.openCollection(key: item.key, title: item.title)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 10) {
+                                if model.destination == "folders" {
+                                    RoundedRectangle(cornerRadius: 12).fill(Color.accent.opacity(0.08)).frame(height: 140).overlay { Image(systemName: "folder").font(.system(size: 44, weight: .ultraLight)).foregroundStyle(Color.accent) }
+                                } else { CoverView(track: item.track, size: 145).frame(maxWidth: .infinity) }
+                                Text(item.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                                Text("\(item.count) 首音乐").font(.system(size: 11)).foregroundStyle(.secondary)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }.buttonStyle(QuietButtonStyle())
+                    }
+                }.padding(.horizontal, 28).padding(.vertical, 12)
+            }
         }
-    }
-    private struct Collection { var key: String; var title: String; var count: Int; var track: Track? }
-    private var collections: [Collection] {
-        if model.destination == "folders" { return model.library.folders.map { folder in Collection(key: folder.id, title: folder.url.lastPathComponent, count: model.library.tracks.filter { $0.url.isInside(folder.url) }.count) } }
-        if model.destination == "artists" {
-            return model.artistCollections.map { Collection(key: $0.key, title: $0.name, count: $0.tracks.count, track: $0.tracks.first) }
-        }
-        let groups = Dictionary(grouping: model.library.tracks) { $0.albumKey }
-        return groups.map { key, items in Collection(key: key, title: model.destination == "albums" ? items.first!.album : key, count: items.count, track: items.first) }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
     private var statusBar: some View {
         HStack(spacing: 8) {
