@@ -60,14 +60,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard monitor == nil else { return }
         NotificationCenter.default.addObserver(self, selector: #selector(windowClosing(_:)), name: NSWindow.willCloseNotification, object: nil)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, let model = self.model, !event.isARepeat,
+            guard let self, let model = self.model,
                   event.window?.title == "声间",
-                  !(event.window?.firstResponder is NSTextView), !(event.window?.firstResponder is NSTextField),
-                  event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return event }
-            if let action = PlayerAction.allCases.first(where: { model.preferences.binding($0).modifiers.isEmpty && model.preferences.binding($0).key == event.charactersIgnoringModifiers }) {
-                model.perform(action); return nil
+                  let action = AppShortcutRouter.action(for: event, preferences: model.preferences) else { return event }
+            if !event.isARepeat {
+                model.perform(action)
             }
-            return event
+            return nil
         }
     }
     @objc private func windowClosing(_ notification: Notification) {

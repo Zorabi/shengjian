@@ -113,6 +113,7 @@ struct MainView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("搜索歌曲、歌手或专辑", text: $model.query).textFieldStyle(.plain).focused($searchFocused).focusEffectDisabled().accessibilityLabel("搜索音乐")
+                        .onExitCommand { searchFocused = false }
                     if !model.query.isEmpty { Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("清除搜索") }
                 }.padding(.horizontal, 12).padding(.vertical, 9).frame(width: 250)
                     .background(Color.primary.opacity(searchFocused ? 0.075 : 0.04), in: RoundedRectangle(cornerRadius: 9))

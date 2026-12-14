@@ -257,6 +257,14 @@ final class MusicScrollView: NSScrollView {
 @MainActor
 class PlayerTable: NSTableView {
     weak var coordinator: MusicTable.Coordinator?
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // Establish the content's native key view before the window chooses a text field.
+        if let window, !window.isVisible,
+           window.initialFirstResponder == nil || window.initialFirstResponder is NSTextField || window.initialFirstResponder is NSTextView {
+            window.initialFirstResponder = self
+        }
+    }
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = self.row(at: convert(event.locationInWindow, from: nil))
         guard let coordinator, coordinator.parent.entries.indices.contains(row) else { return nil }
