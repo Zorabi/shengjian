@@ -8,6 +8,17 @@ import CoreServices
 
 actor LibraryScanner {
     static let extensions: Set<String> = ["mp3", "m4a", "aac", "alac", "flac", "wav", "aiff", "aif", "caf"]
+    static func albumArtist(in metadata: [AVMetadataItem]) async -> String? {
+        for identifier in [AVMetadataIdentifier.iTunesMetadataAlbumArtist, .id3MetadataBand] {
+            for item in metadata where item.identifier == identifier {
+                if let value = try? await item.load(.stringValue) {
+                    let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !name.isEmpty { return name }
+                }
+            }
+        }
+        return nil
+    }
     struct Result { var tracks: [Track]; var folders: [MusicFolder]; var errors: [String] }
     func scan(folders: [MusicFolder], existing: [Track], progress: @escaping @Sendable (Int) -> Void) async -> Result {
         let old = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -38,7 +49,7 @@ actor LibraryScanner {
                     let resource = try url.resourceValues(forKeys: Set(keys))
                     guard resource.isRegularFile == true else { continue }
                     let modified = resource.contentModificationDate ?? .distantPast
-                    if var cached = old[url.path], cached.modified == modified, cached.metadataRevision == 2 {
+                    if var cached = old[url.path], cached.modified == modified, cached.metadataRevision == 3 {
                         cached.available = true; found[cached.id] = cached
                     } else {
                         let asset = AVURLAsset(url: url)
@@ -59,12 +70,15 @@ actor LibraryScanner {
                             }
                         }
                         let fallback = FLACMetadata.read(url)
+                        let allMetadata = (try? await asset.load(.metadata)) ?? []
+                        let taggedAlbumArtist = await Self.albumArtist(in: allMetadata)
                         if !artistCredits.isEmpty { artist = artistCredits.joined(separator: "、") }
                         if let value = fallback.fields["TITLE"], !value.isEmpty { title = value }
                         if let value = fallback.fields["ARTIST"], !value.isEmpty { artist = value }
                         if !fallback.artists.isEmpty { artistCredits = fallback.artists }
                         if let value = fallback.fields["ALBUM"], !value.isEmpty { album = value }
-                        found[url.path] = Track(url: url, title: title, artist: artist, album: album, duration: duration, modified: modified, added: old[url.path]?.added ?? Date(), artistCredits: artistCredits.isEmpty ? nil : artistCredits)
+                        let albumArtist = [fallback.fields["ALBUMARTIST"], fallback.fields["ALBUM ARTIST"], fallback.fields["ALBUM_ARTIST"], taggedAlbumArtist].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+                        found[url.path] = Track(url: url, title: title, artist: artist, album: album, duration: duration, modified: modified, added: old[url.path]?.added ?? Date(), artistCredits: artistCredits.isEmpty ? nil : artistCredits, albumArtist: albumArtist)
                     }
                     if found.count % 25 == 0 { progress(found.count) }
                 } catch {

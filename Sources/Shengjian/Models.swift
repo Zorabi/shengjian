@@ -13,14 +13,18 @@ struct Track: Codable, Identifiable, Hashable {
     var modified: Date
     var added: Date = Date()
     var available = true
-    var metadataRevision: Int? = 2
+    var metadataRevision: Int? = 3
     var artistCredits: [String]?
+    var albumArtist: String?
+    var albumArtistName: String? {
+        guard let name = albumArtist?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        return name
+    }
     var artists: [String] {
         let credits = artistCredits.flatMap { $0.isEmpty ? nil : $0 } ?? [artist]
         let names = ArtistNames.names(in: credits)
         return names.isEmpty ? ["未知歌手"] : names
     }
-    var albumKey: String { artist + "\u{0}" + album }
     var searchText: String { "\(title) \(artist) \(album) \(url.lastPathComponent)" }
 }
 

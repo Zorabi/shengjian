@@ -112,16 +112,22 @@ final class AppModel: ObservableObject {
     private var collectionRevision = -1
     private var collectionDestination = ""
     private var cachedCollections: [LibraryCollection] = []
+    private var albumCollectionsRevision = -1
+    private var cachedAlbumCollections: [LibraryCollection] = []
+    var albumCollections: [LibraryCollection] {
+        if albumCollectionsRevision != libraryRevision {
+            cachedAlbumCollections = AlbumGrouping.collections(for: library.tracks)
+            albumCollectionsRevision = libraryRevision
+        }
+        return cachedAlbumCollections
+    }
     var collectionItems: [LibraryCollection] {
         if collectionRevision != libraryRevision || collectionDestination != destination {
             switch destination {
             case "artists":
                 cachedCollections = artistCollections.map { LibraryCollection(key: $0.key, title: $0.name, tracks: $0.tracks, searchText: $0.name) }
             case "albums":
-                cachedCollections = Dictionary(grouping: library.tracks, by: \.albumKey).map { key, tracks in
-                    let title = tracks.first?.album ?? "未知专辑"
-                    return LibraryCollection(key: key, title: title, tracks: tracks, searchText: title + " " + Set(tracks.map(\.artist)).sorted().joined(separator: " "))
-                }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+                cachedCollections = albumCollections
             case "folders":
                 cachedCollections = library.folders.map { folder in
                     LibraryCollection(key: folder.id, title: folder.url.lastPathComponent, tracks: library.tracks.filter { $0.url.isInside(folder.url) }, searchText: folder.url.lastPathComponent)
@@ -152,7 +158,7 @@ final class AppModel: ObservableObject {
             let map = trackMap; tracks = playlist.trackIDs.compactMap { map[$0] }
         } else if let group {
             switch destination {
-            case "albums": tracks = tracks.filter { $0.albumKey == groupKey }
+            case "albums": tracks = albumCollections.first { $0.key == groupKey }?.tracks ?? []
             case "artists":
                 let key = groupKey ?? ArtistNames.key(group)
                 tracks = tracks.filter { $0.artists.contains { ArtistNames.key($0) == key } }
